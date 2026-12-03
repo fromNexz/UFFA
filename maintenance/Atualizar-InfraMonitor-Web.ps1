@@ -91,23 +91,24 @@ $hasIdentity=Test-Path (Join-Path $Root 'config/identity.json')
 if (!(Test-Path -LiteralPath $exe)) { throw 'Executavel do agente nao encontrado. Nao reinstale nem gere tokens por tentativa.' }
 $version=& $exe --version
 if ($LASTEXITCODE -ne 0) { throw 'Nao foi possivel identificar a versao do agente existente.' }
-$plan=Get-WebUpdateDecision $version '2.2.3' ($null -ne $service) $hasIdentity
+$plan=Get-WebUpdateDecision $version '2.3.0' ($null -ne $service) $hasIdentity
 if ($plan -eq 'Current') { Write-Host ('Agente ja esta na versao '+$version+' ou superior. Nenhum arquivo, token ou catalogo foi alterado.');return }
 $work=Join-Path $env:ProgramData ('InfraMonitor-UpdateWeb-'+[Guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($work)
 try {
     & icacls.exe $work /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Staging nao protegido. Atualizacao cancelada.' }
-    Write-Host ('Atualizando '+$version+' para 2.2.3. UUID/token e diario serao preservados.')
+    Write-Host ('Atualizando '+$version+' para 2.3.0. UUID/token e diario serao preservados.')
     Assert-LongPollingBackend $Root
-    Write-Host 'Servidor confirmou espera longa. Instalando long-polling e limpeza OTM com resumo para o painel.'
-    $url='https://raw.githubusercontent.com/fromNexz/UFFA/c2b5bc1751dde9ed60bc740ae6899a01665bfec1/dist/InfraMonitor-2.2.3.zip';$sha='801cc952aae6a6efe144e6fe82f38102aa6b02004c5999d069719bbc52c2666f'
+    Write-Host 'Servidor confirmou espera longa. Instalando a capacidade de carga com allowlist local.'
+    $url='https://raw.githubusercontent.com/fromNexz/UFFA/13bfa895c9cb0fd773427497d56d76d64786725a/dist/InfraMonitor-2.3.0.zip';$sha='4329d63bd874cf7827c301a0a25fc7bb0faa63c0c9edc7c59d2b4a282d675606'
     $zip=Join-Path $work 'package.zip';Get-VerifiedArtifact $url $sha $zip
     $stage=Join-Path $work 'package';Expand-SafePackage $zip $stage
     . (Join-Path $stage 'scripts/Common.ps1')
     Assert-Admin
     $manifest=Assert-Package $stage
-    if ($manifest.version -ne '2.2.3') { throw 'Versao inesperada do pacote.' }
+    if ($manifest.version -ne '2.3.0') { throw 'Versao inesperada do pacote.' }
     & (Join-Path $stage 'scripts/Update.ps1') -Root $Root -PackageUrl $url -PackageSha256 $sha -EnableRemoteMaintenance:(Test-CatalogMigration $version)
     Write-Host 'Atualizacao concluida e heartbeat confirmado. Confira catalogo no painel antes de solicitar acoes.'
-} finally { if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force } }
+    Write-Host 'A carga so funciona depois de criar config\carga.json com enabled=true, a lista de tabelas e a lista de PDV, e reiniciar o servico.'
+} finally { if (Test-Path -LiteralPath $work) { try { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue } catch { Write-Warning ('Staging preservado em '+$work) } } }

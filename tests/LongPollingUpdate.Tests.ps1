@@ -17,4 +17,14 @@ Check 'Installed version is idempotent' ((Get-WebUpdateDecision '2.2.3' '2.2.3' 
 Check 'Existing 2.2.1 agents upgrade' ((Get-WebUpdateDecision '2.2.1' '2.2.3' $true $true) -eq 'Update')
 Check 'Missing identity cannot enroll a new host' (Refused { Get-WebUpdateDecision '2.2.1' '2.2.3' $true $false })
 Check 'Existing long poll 2.2.2 agents upgrade without downgrade' ((Get-WebUpdateDecision '2.2.2' '2.2.3' $true $true) -eq 'Update')
-Write-Host '9 testes passaram. Nenhum servico Windows foi alterado.'
+Check 'Installed 2.2.3 agents upgrade to 2.3.0' ((Get-WebUpdateDecision '2.2.3' '2.3.0' $true $true) -eq 'Update')
+Check 'Installed 2.3.0 agents are idempotent' ((Get-WebUpdateDecision '2.3.0' '2.3.0' $true $true) -eq 'Current')
+$raw=Get-Content -Raw $path
+Check 'Updater targets the 2.3.0 package' (($raw -match 'InfraMonitor-2\.3\.0\.zip') -and ($raw -match "manifest\.version -ne '2\.3\.0'"))
+$pinPattern='\$sha=''[0-9a-f]{64}'''
+Check 'Updater pins the immutable package commit' (($raw -match 'raw\.githubusercontent\.com/fromNexz/UFFA/[0-9a-f]{40}/dist/') -and ($raw -match $pinPattern))
+Check 'Updater warns about the carga allowlist' ($raw -match 'carga\.json')
+$appManifest=Get-Content -Raw (Join-Path $Repository 'agent/app.manifest')
+Check 'Application manifest carries no application identity' ($appManifest -notmatch 'assemblyIdentity')
+Check 'Release build passes the explicit manifest' ((Get-Content -Raw (Join-Path $Repository 'scripts/Build-Release.ps1')) -match '/win32manifest:')
+Write-Host '15 testes passaram. Nenhum servico Windows foi alterado.'
