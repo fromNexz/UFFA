@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Manifesto sem identidade de aplicativo. O csc do .NET Framework embute um
+     manifesto padrao com name="MyApplication.app"; em sessao nao interativa
+     (servico, SSH) a identidade impede a execucao com "Acesso negado".
+     O manifesto do 2.2.3, compilado sem identidade, roda nas lojas. -->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
+    <security>
+      <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
+        <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+</assembly>

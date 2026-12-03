@@ -1,0 +1,14 @@
+{
+  "enabled": false,
+  "tabelas": [],
+  "pdvs": [],
+  "psql": "C:\\CISS\\PostgreSQL\\9.1\\bin\\psql.exe",
+  "pgpass": "C:\\Windows\\System32\\config\\systemprofile\\AppData\\Roaming\\postgresql\\pgpass.conf",
+  "master_host": "localhost",
+  "master_port": 5432,
+  "master_database": "frcaixa_server",
+  "master_user": "postgres",
+  "pdv_database": "frcaixa",
+  "work_dir": "C:\\FrCaixaMonitor\\carga",
+  "timeout_seconds": 240
+}

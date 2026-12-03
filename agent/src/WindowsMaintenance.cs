@@ -16,7 +16,7 @@ public static class WindowsMaintenance {
     }
     sealed class AppProcess {internal int Id,Session;internal string Path,Name,Created;}
     public static string Operate(object[] catalog,Dictionary<string,object>command,Func<bool>cancelled,Func<DateTime>trustedUtc,Func<bool>clockReliable) {
-        var t=MaintenancePolicy.Authorize(catalog,command);if(ScriptExecution.IsTarget(Json.Str(t,"id")))return ScriptExecution.Execute(command,cancelled);
+        var t=MaintenancePolicy.Authorize(catalog,command);if(CargaExecution.IsTarget(Json.Str(t,"id")))return CargaExecution.Execute(command,cancelled);if(ScriptExecution.IsTarget(Json.Str(t,"id")))return ScriptExecution.Execute(command,cancelled);
         string id=Json.Str(t,"id");if(id=="system_cleanup")return SystemCleanup.Execute(cancelled);
         var deadline=new Deadline(cancelled);deadline.Check();
         return ProcessAction(t,Json.Str(command,"operation"),deadline,id=="rustdesk");

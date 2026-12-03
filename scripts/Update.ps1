@@ -82,6 +82,6 @@ try {
         } catch { Write-Warning ("Rollback nao concluido. Backup preservado em $backup. Erro: "+$_.Exception.Message) }
     }
     throw $updateError
-} finally { if (Test-Path $work) { Remove-Item -LiteralPath $work -Recurse -Force } }
+} finally { if (Test-Path $work) { try { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue } catch { Write-Warning ('Staging preservado em '+$work) } } }
 
 } finally { if ($held) { $updateGate.ReleaseMutex() };$updateGate.Dispose() }

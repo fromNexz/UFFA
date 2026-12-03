@@ -1,4 +1,4 @@
-# Infra Monitor UFFA 2.2.3
+# Infra Monitor UFFA 2.3.0
 
 Nova implementação para monitorar lojas Windows e receber operações administrativas por consulta HTTPS. Desenvolvida a partir da documentação Lovable fornecida, sem os códigos antigos. Não aplica alterações no banco ou nos servidores automaticamente.
 

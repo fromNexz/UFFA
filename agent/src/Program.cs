@@ -6,7 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 namespace Uffa.InfraMonitor {
 public static class Program {
-    public const string Version="2.2.3";
+    public const string Version="2.3.0";
     static volatile bool stop;
     public static int Main(string[] args) {
         if(Array.IndexOf(args,"--service")>=0)return WindowsServiceHost.Run(args);
@@ -14,9 +14,16 @@ public static class Program {
     }
     public static void RequestStop() { stop=true; }
     public static int ConsoleMain(string[] args) {
-        string root=AppDomain.CurrentDomain.BaseDirectory;
-        for(int i=0;i<args.Length;i++)if(args[i]=="--root"&&i+1<args.Length)root=Path.GetFullPath(args[++i]);
+        string root=AppDomain.CurrentDomain.BaseDirectory;bool rootGiven=false;
+        for(int i=0;i<args.Length;i++)if(args[i]=="--root"&&i+1<args.Length){root=Path.GetFullPath(args[++i]);rootGiven=true;}
         if(Array.IndexOf(args,"--version")>=0){Console.WriteLine(Version);return 0;}
+        int cargaAt=Array.IndexOf(args,"--carga");
+        if(cargaAt>=0) {
+            // Instalado, o executavel vive em bin\; a raiz do agente e o pai.
+            if(!rootGiven){string parent=Path.GetDirectoryName(root.TrimEnd('\\'));if(parent!=null&&Directory.Exists(Path.Combine(parent,"config")))root=parent;}
+            string payload=cargaAt+1<args.Length?args[cargaAt+1]:"";
+            return CargaExecution.ExecuteLocal(root,payload);
+        }
         using(var mutex=new Mutex(false,"Global\\UFFA-"+Disk.Sha256(root.ToLowerInvariant()).Substring(0,20))) {
             bool held=false;try {try{held=mutex.WaitOne(0);}catch(AbandonedMutexException){held=true;}if(!held)return 73;
                 Console.CancelKeyPress+=(s,e)=>{e.Cancel=true;stop=true;};return Run(root);
@@ -29,7 +36,7 @@ public static class Program {
         var log=new AgentLog(root);var api=new Api(Json.Str(cfg,"api_base_url"),identity,Json.Int(cfg,"http_timeout_seconds",15));
         api.Cancelled=()=>stop;
         var intervals=new Intervals();intervals.Apply(Json.Obj(cfg["intervals"]));
-        var journal=new CommandJournal(root,host.ToString(),()=>api.ClockUtc);object[] catalog=ScriptExecution.WithCatalog(Json.Array(cfg,"catalog")),ips=new object[0];
+        var journal=new CommandJournal(root,host.ToString(),()=>api.ClockUtc);object[] catalog=ScriptExecution.WithCatalog(Json.Array(cfg,"catalog"),root),ips=new object[0];
         var clock=Stopwatch.StartNew();var next=new Dictionary<string,double>{{"heartbeat",0},{"metrics",0},{"processes",0},{"ips",0},{"flush",0},{"memory",10}};
         Task worker=null;bool configured=false;
         object configGate=new object();Dictionary<string,object> pendingConfig=null;
@@ -125,7 +132,9 @@ public static class Program {
     }
     static Dictionary<string,object> ToObjects(Dictionary<string,int> values) {var result=new Dictionary<string,object>();foreach(var pair in values)result[pair.Key]=pair.Value;return result;}
     static object CatalogSummary(object[] catalog) {
-        var summary=new List<object>();foreach(object o in catalog){var t=Json.Obj(o);summary.Add(new {id=Json.Str(t,"id"),kind=Json.Str(t,"kind"),allowed_operations=Json.Array(t,"allowed_operations"),supported_operations=Json.Array(t,"allowed_operations"),allow_force=Json.Bool(t,"allow_force")});}return summary;
+        var summary=new List<object>();foreach(object o in catalog){var t=Json.Obj(o);var item=new Dictionary<string,object>{{"id",Json.Str(t,"id")},{"kind",Json.Str(t,"kind")},{"allowed_operations",Json.Array(t,"allowed_operations")},{"supported_operations",Json.Array(t,"allowed_operations")},{"allow_force",Json.Bool(t,"allow_force")}};
+            if(CargaExecution.IsTarget(Json.Str(t,"id"))){item["tables"]=Json.Array(t,"tables");item["pdvs"]=Json.Array(t,"pdvs");}
+            summary.Add(item);}return summary;
     }
 }
 }

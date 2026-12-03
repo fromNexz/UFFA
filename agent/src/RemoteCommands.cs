@@ -54,6 +54,7 @@ public static class MaintenancePolicy {
         if(id=="frcaixa") {if(!Json.Bool(t,"remote_control_enabled"))throw new MaintenanceFailure("FrCaixa configurado somente para monitoramento.");if(op!="start"&&op!="stop"&&op!="restart"&&op!="kill")throw new MaintenanceFailure("Operacao FrCaixa invalida.");FullLocalExe(Json.Str(t,"executable"));if(op=="kill"&&!Json.Bool(t,"allow_force"))throw new MaintenanceFailure("Encerramento forcado nao autorizado.");}
         else if(id=="rustdesk") {if(!String.Equals(Json.Str(t,"executable"),RustDeskPath,StringComparison.OrdinalIgnoreCase))throw new MaintenanceFailure("Caminho RustDesk diverge do caminho fixo autorizado.");if(op!="start"&&op!="stop"&&op!="restart"&&op!="kill")throw new MaintenanceFailure("Operacao RustDesk invalida.");if(!Json.Bool(t,"allow_force"))throw new MaintenanceFailure("Reinicio RustDesk exige allow_force local.");}
         else if(id=="system_cleanup") {if(op!="start")throw new MaintenanceFailure("Limpeza aceita somente start.");}
+        else if(CargaExecution.IsTarget(id)){if(op!="start")throw new MaintenanceFailure("Carga aceita somente start.");}
         else if(ScriptExecution.IsTarget(id)){if(op!="start")throw new MaintenanceFailure("Execucao de script aceita somente start.");}
         else throw new MaintenanceFailure("Alvo de manutencao desconhecido.");return t;
     }
