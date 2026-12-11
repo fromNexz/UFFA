@@ -154,6 +154,8 @@ public static class AgentTests {
   test("Recycle HRESULT preserved in hexadecimal",()=>Assert(Uffa.UserTask.RecyclePolicy.Code(unchecked((int)0x80070005))=="0x80070005","HRESULT lost"));
   test("Recycle helper fixed action and explicit user SID",()=>{Assert(Uffa.UserTask.RecyclePolicy.ValidArguments(new[]{"--empty-recycle-bin","S-1-5-21-123-456-789-1001"}),"SID rejected");Assert(!Uffa.UserTask.RecyclePolicy.ValidArguments(new[]{"--empty-recycle-bin","C:\\"}),"Path accepted");Assert(!Uffa.UserTask.RecyclePolicy.ValidArguments(new[]{"--empty-recycle-bin","S-1-5-21-1","D:"}),"Other drive accepted");Assert(!Uffa.UserTask.RecyclePolicy.ValidArguments(new[]{"--delete-all","S-1-5-21-1"}),"Other action accepted");});
   test("Recycle query structure matches SDK pack 1 size 20",()=>Assert(Uffa.UserTask.EntryPoint.QueryStructureSize()==20,"SHQUERYRBINFO ABI mismatch"));
+  test("Row hash is canonical UTF8 so a WIN1252 master and a UTF8 PDV agree",()=>{string sql=CargaExecution.RowHashExpression(new[]{"idempresa","sqlerrtext"});Assert(sql.StartsWith("md5(convert_to(concat_ws(chr(31), ")&&sql.EndsWith("), 'UTF8'))"),"Hash is not computed over UTF8 bytes");Assert(sql.Contains("coalesce(idempresa::text, '~~NULL~~')")&&sql.Contains("coalesce(sqlerrtext::text, '~~NULL~~')"),"NULL placeholder lost");});
+  test("Hash session pins timezone datestyle float digits and bytea output",()=>{string o=CargaExecution.HashSessionOptions;Assert(o.Contains("-c timezone=UTC")&&o.Contains("-c datestyle=ISO")&&o.Contains("-c extra_float_digits=3")&&o.Contains("-c bytea_output=hex"),"Hash session options incomplete");});
   return passed.ToArray();
  }
 }

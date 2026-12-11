@@ -120,7 +120,7 @@ public static class CargaExecution {
         public bool TimedOut;
     }
 
-    static PsqlOutcome RunPsql(string psql, string pgpass, string host, int port, string database, string user, string arguments, string workDir, int timeoutSeconds) {
+    static PsqlOutcome RunPsql(string psql, string pgpass, string host, int port, string database, string user, string arguments, string workDir, int timeoutSeconds, string options = "") {
         var start = new ProcessStartInfo(psql);
         start.Arguments = "-w -h \"" + host + "\" -p " + port.ToString(CultureInfo.InvariantCulture) + " -U \"" + user + "\" -d \"" + database + "\" " + arguments;
         start.WorkingDirectory = workDir;
@@ -132,6 +132,7 @@ public static class CargaExecution {
         start.StandardErrorEncoding = Encoding.UTF8;
         start.EnvironmentVariables["PGCLIENTENCODING"] = "UTF8";
         start.EnvironmentVariables["PGCONNECT_TIMEOUT"] = "10";
+        if (options.Length > 0) start.EnvironmentVariables["PGOPTIONS"] = options;
         if (pgpass.Length > 0) start.EnvironmentVariables["PGPASSFILE"] = pgpass;
         var outcome = new PsqlOutcome();
         using (var process = new Process { StartInfo = start }) {
@@ -259,21 +260,27 @@ public static class CargaExecution {
         return b.ToString();
     }
 
+    // Sessao do hash: sem isso timestamptz::text, float::text e bytea::text mudam entre servidores
+    // (timezone, DateStyle, extra_float_digits e bytea_output tem padroes diferentes por versao).
+    public const string HashSessionOptions = "-c timezone=UTC -c datestyle=ISO -c extra_float_digits=3 -c bytea_output=hex";
+
+    // Hash da linha sobre bytes UTF8. md5(texto) depende do encoding do servidor: o master pode ser
+    // WIN1252 e o PDV UTF8, e os mesmos caracteres geram hashes diferentes.
+    public static string RowHashExpression(string[] columnNames) {
+        var b = new StringBuilder("md5(convert_to(concat_ws(chr(31), ");
+        for (int i = 0; i < columnNames.Length; i++) {
+            if (i > 0) b.Append(", ");
+            b.Append("coalesce(").Append(columnNames[i]).Append("::text, '~~NULL~~')");
+        }
+        b.Append("), 'UTF8'))");
+        return b.ToString();
+    }
+
     // Hash deterministico do conteudo, independente da ordem fisica das colunas.
     static string ContentHashSql(string table, List<Column> columns) {
-        var b = new StringBuilder();
-        b.Append("SELECT count(*)::text || '|' || COALESCE(md5(string_agg(md5(concat_ws(chr(31), ");
-        for (int i = 0; i < columns.Count; i++) {
-            if (i > 0) b.Append(", ");
-            b.Append("coalesce(").Append(columns[i].Name).Append("::text, '~~NULL~~')");
-        }
-        b.Append(")), '' ORDER BY md5(concat_ws(chr(31), ");
-        for (int i = 0; i < columns.Count; i++) {
-            if (i > 0) b.Append(", ");
-            b.Append("coalesce(").Append(columns[i].Name).Append("::text, '~~NULL~~')");
-        }
-        b.Append(")))), '-') FROM ").Append(table).Append(" x");
-        return b.ToString();
+        var names = new string[columns.Count];
+        for (int i = 0; i < columns.Count; i++) names[i] = columns[i].Name;
+        return "SELECT count(*)::text || '|' || COALESCE(md5(string_agg(h, '' ORDER BY h)), '-') FROM (SELECT " + RowHashExpression(names) + " AS h FROM " + table + ") x";
     }
 
     static string[] ReadHash(string payload) {
@@ -317,7 +324,7 @@ public static class CargaExecution {
 
         var columns = MasterColumns(config, request.Tabela);
         var masterHash = RunPsql(config.Psql, config.Pgpass, config.MasterHost, config.MasterPort, config.MasterDatabase, config.MasterUser,
-            "-t -A -c \"" + ContentHashSql(request.Tabela, columns) + "\"", config.WorkDir, 60);
+            "-t -A -c \"" + ContentHashSql(request.Tabela, columns) + "\"", config.WorkDir, 60, HashSessionOptions);
         if (masterHash.Code != 0) Fail(masterHash, "leitura do conteudo no master");
         string[] master = ReadHash(masterHash.Output);
         int masterRows = ReadCount(master[0]);
@@ -384,7 +391,7 @@ public static class CargaExecution {
                 }
 
                 var after = RunPsql(config.Psql, config.Pgpass, pdv, config.MasterPort, config.PdvDatabase, config.MasterUser,
-                    "-t -A -c \"" + ContentHashSql(request.Tabela, columns) + "\"", config.WorkDir, 60);
+                    "-t -A -c \"" + ContentHashSql(request.Tabela, columns) + "\"", config.WorkDir, 60, HashSessionOptions);
                 if (after.Code != 0) {
                     try { File.Delete(csv); } catch { }
                     Fail(after, "verificacao no PDV " + pdv);

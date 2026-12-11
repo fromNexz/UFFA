@@ -1,4 +1,4 @@
-# Infra Monitor UFFA 2.3.0
+# Infra Monitor UFFA 2.3.1
 
 Nova implementação para monitorar lojas Windows e receber operações administrativas por consulta HTTPS. Desenvolvida a partir da documentação Lovable fornecida, sem os códigos antigos. Não aplica alterações no banco ou nos servidores automaticamente.
 
@@ -87,3 +87,5 @@ Execucao remota PowerShell/CMD 2.2.0: [contrato, exemplos e validacao](docs/SCRI
 Correcao da substituicao de executavel em uso: [atualizacao 2.2.1](docs/ATUALIZACAO-2.2.1.md).
 
 Atualizacao 2.2.3: limpeza pelo RAW oficial com resumo OTM, long-polling dedicado e pacote verificavel. Veja [instrucoes](docs/ATUALIZACAO-2.2.3.md).
+
+Carga de dados pelo agente 2.3.1: replica master -> PDV com allowlist local, pedido pelo Lovable e situacao Concluido / Pendente / Erro. Veja [contrato e piloto](docs/CARGA-2.3.1.md).

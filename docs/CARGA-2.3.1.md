@@ -1,8 +1,14 @@
-# Carga de dados pelo agente — 2.3.0
+# Carga de dados pelo agente — 2.3.1
 
-A 2.3.0 acrescenta ao agente a capacidade **`carga`**: o proprio agente replica a tabela do master no PDV, sob demanda do Lovable, sem passar pelo `monitor.exe`. O monitor continua intacto e continua fazendo o ciclo dele.
+A 2.3.0 acrescenta ao agente a capacidade **`carga`**: o proprio agente replica a tabela do master no PDV, sob demanda do Lovable, sem passar pelo `monitor.exe`. O monitor continua intacto e continua fazendo o ciclo dele. A 2.3.1 corrige a verificacao de conteudo entre servidores com encodings diferentes (ver `O que mudou na 2.3.1`).
 
 O canal ja existia (`admin/commands` -> `agent-pull-config` -> execucao no servidor -> `agent-action-result`). O que a 2.3.0 acrescenta e um alvo novo, `carga`, com validacao local e SQL montado pelo agente.
+
+## O que mudou na 2.3.1
+
+- Hash canonico em bytes UTF-8. Antes o `md5` era calculado sobre os bytes do encoding de cada servidor: o master e WIN1252 e o PDV e UTF8, e os mesmos caracteres geravam hashes diferentes. Uma carga aplicada corretamente era reportada como `ERRO`.
+- Sessao do hash com `timezone`, `datestyle`, `extra_float_digits` e `bytea_output` fixados, para que `timestamptz::text`, `float::text` e `bytea::text` sejam iguais nos dois lados.
+- Nenhuma mudanca no pedido, no relatorio ou na allowlist: quem ja chama a 2.3.0 nao precisa alterar nada.
 
 ## Ativo novo: `carga`
 
@@ -57,7 +63,7 @@ O executavel descobre sozinho a raiz do agente (a pasta pai de `bin`). A saida e
 
 `erro_db` foi escolhida por quatro motivos, todos verificados na loja:
 
-1. O master tem 2 linhas e os dois PDV tem 0 — a mudanca e visivel antes e depois.
+1. Quando o piloto rodou, o master tinha 4 linhas e os dois PDV tinham 0 — a mudanca e visivel antes e depois.
 2. A estrutura e identica nos tres: `idempresa integer, idcaixa integer, idplanilha integer, dtcaixa timestamptz, sqldbcode integer, sqlerrtext varchar(5000), dterro timestamptz`.
 3. Nao esta no ciclo do monitor (o `controle_cadastro` nao a lista) e nao aparece em nenhum executavel — logo o monitor nao refaz a carga e o piloto nao disputa a `_temp` com ele.
 4. E tabela de diagnostico: o conteudo nao tem efeito de negocio, mesmo que o PDV volte a escrever nela depois.
@@ -82,7 +88,7 @@ Content-Type: application/json
 - `reason` e **texto**, nao objeto. O campo pode ter de 3 a 500 caracteres para alvos que nao sejam `powershell`/`cmd`.
 - `tabela`: nome minusculo, `[a-z][a-z0-9_]*`. Tem de estar na allowlist local, senao o agente recusa.
 - `pdv`: opcional. Se omitido, a carga roda em todos os PDV da allowlist. Precisa ser um IPv4 literal e estar na allowlist.
-- `modo`: `substituir` (padrao). A 2.3.0 so implementa esse modo.
+- `modo`: `substituir` (padrao). A 2.3.1 so implementa esse modo.
 - Campos desconhecidos sao ignorados. **Nao existe caminho para mandar SQL**: o agente monta o SQL a partir do nome validado da tabela.
 
 O painel novo tem um formulario que faz exatamente essa chamada e mostra o resultado sem recarregar a pagina.
@@ -121,14 +127,14 @@ O painel deriva o selo a partir disso:
 6. Recalcula o hash no PDV e compara com o do master. Divergencia e `ERRO`.
 7. Limpa o CSV e o script gerados.
 
-O hash e `md5(string_agg(md5(concat_ws(chr(31), colunas...))))` sobre as colunas nomeadas, nao sobre `t::text`. Assim a comparacao independe da ordem fisica das colunas entre master e PDV.
+O hash e `md5(string_agg(h, '' ORDER BY h))` sobre `h = md5(convert_to(concat_ws(chr(31), colunas...), 'UTF8'))`, com as colunas nomeadas e nao sobre `t::text`. Assim a comparacao independe da ordem fisica das colunas e do encoding de cada servidor: o master e WIN1252 e o PDV e UTF8, e `md5(texto)` daria valores diferentes para os mesmos caracteres. A sessao do hash fixa `timezone=UTC`, `datestyle=ISO`, `extra_float_digits=3` e `bytea_output=hex`.
 
 ## Limites conhecidos
 
 - **PostgreSQL 9.1.** `to_regclass` nao existe nessa versao; a existencia e lida de `pg_class`. `CREATE TABLE ... LIKE` tambem nao existe: a tabela e criada com `CREATE TABLE` montado a partir do `information_schema` do master.
 - **Um comando ativo por loja.** O indice unico `im_one_active_command` aceita uma carga por vez. A segunda carga da mesma loja e recusada com HTTP 409.
 - **Prazo de 10 minutos.** `im_queue` expira o comando em 10 minutos. A carga leva segundos; o resultado tardio ainda e registrado, mas o comando fica `expired`.
-- **O dado vem do master.** A 2.3.0 replica master -> PDV. Para o Lovable escrever dados novos no master, ainda falta o transporte do payload (ver abaixo).
+- **O dado vem do master.** A 2.3.1 replica master -> PDV. Para o Lovable escrever dados novos no master, ainda falta o transporte do payload (ver abaixo).
 - **Colisao com o monitor.** Se a tabela tambem esta no ciclo do monitor, os dois replicam a mesma origem e convergem para o mesmo conteudo. Para o piloto isso nao atrapalha, porque a tabela escolhida nao e lida por nenhum executavel do ERP/PDV.
 - **Sem lock cruzado.** O monitor nao usa advisory lock; se ele estiver no meio de uma carga da mesma tabela, os dois podem disputar a `_temp`. O piloto usa tabela sem uso no ERP/PDV por esse motivo.
 
@@ -140,7 +146,7 @@ O hash e `md5(string_agg(md5(concat_ws(chr(31), colunas...))))` sobre as colunas
 
 ## Atualizacao da loja
 
-Execute `maintenance/COMANDO-ATUALIZAR-2.3.0.txt` em PowerShell como administrador. UUID, token, catalogo existente e diario sao preservados. Depois de atualizar:
+Execute `maintenance/COMANDO-ATUALIZAR-2.3.1.txt` em PowerShell como administrador. UUID, token, catalogo existente e diario sao preservados. Depois de atualizar:
 
 1. Crie `C:\FrCaixaMonitor\carga`.
 2. Crie `C:\infra-monitor-unificado\config\carga.json` (modelo em `agent/config/carga.example.json`).
